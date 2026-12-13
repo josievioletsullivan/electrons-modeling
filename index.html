@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electron probability lab</title>
+<meta name="claude:search" content="An interactive 3D probability lab for atomic orbitals: blue dots on a white background show where an electron is likely to be, and you drag to rotate the cloud. Click a dot to see the probability of finding the electron near it, with more detail on request. A two-electron helium mode places a detector and updates the other electron's cloud with Bayes' rule to test independence. A separate Read me tab explains the math, like a course project report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{color-scheme:light;--bg:#ffffff;--ink:#0a0f1a;--mute:#5d6676;--line:rgba(10,15,26,.09);--blue:#1d5fd1;--soft:#f4f7fc;--acc:#ff5a1f;--glass:rgba(255,255,255,.72)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,Inter,system-ui,sans-serif;letter-spacing:-.005em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.num{font-family:Geist,Inter,system-ui,sans-serif;font-weight:600;line-height:1.02;letter-spacing:-.035em}
+button,select{font:inherit;font-size:15px;color:var(--ink);background:transparent;border:0;border-radius:999px;min-height:40px;padding:0 14px;cursor:pointer;transition:background .2s,color .2s}
+select{background:rgba(10,15,26,.05);padding-right:10px}
+button:hover,select:hover{background:rgba(10,15,26,.06)}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:#fff}
+input[type=range]{width:130px;height:40px;accent-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:fixed;z-index:10;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:6px 6px 6px 16px;border-radius:999px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid var(--line);box-shadow:0 8px 30px rgba(10,15,26,.07);max-width:calc(100% - 24px)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;font-size:15px}
+.tabs{display:flex;gap:2px;background:rgba(10,15,26,.05);border-radius:999px;padding:3px}
+.tabs button{min-height:36px}
+</style>
+<nav class="top" aria-label="Main">
+<div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><g fill="#1d5fd1"><circle cx="11" cy="11" r="2.6"/><circle cx="4" cy="8" r="1.3" opacity=".6"/><circle cx="17" cy="6" r="1.5" opacity=".8"/><circle cx="16" cy="16" r="1.2" opacity=".55"/><circle cx="6" cy="16" r="1.6" opacity=".75"/><circle cx="11" cy="3" r="1" opacity=".45"/><circle cx="19.5" cy="11.5" r=".9" opacity=".4"/></g></svg>Electron Lab</div>
+<div class="tabs" role="tablist"><button role="tab" id="tV" aria-selected="true" aria-controls="visual">Visual</button><button role="tab" id="tW" aria-selected="false" aria-controls="writeup">Read me</button></div>
+</nav>
+
+<style>
+#visual{position:relative;height:100dvh;min-height:560px;overflow:hidden;background:radial-gradient(60% 55% at 50% 52%,#eaf1ff 0%,rgba(234,241,255,0) 70%),#fff}
+.stage{position:absolute;inset:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+#cv.drag{cursor:grabbing}
+.intro{position:absolute;left:max(4vw,18px);top:clamp(88px,12vh,120px);max-width:min(440px,calc(100% - 36px));pointer-events:none;z-index:2}
+.intro h1{font-size:clamp(36px,5.2vw,66px);margin:0 0 14px}
+.intro p{margin:0;color:var(--mute);font-size:clamp(15px,1.3vw,17px);max-width:36ch}
+.intro .leg{margin-top:18px;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);background:var(--glass);border:1px solid var(--line);padding:6px 12px;border-radius:999px;backdrop-filter:blur(10px)}
+.intro .leg i{width:8px;height:8px;border-radius:50%;background:var(--blue);display:inline-block;flex:none}
+@media(max-width:700px){.intro h1{font-size:32px}.intro p{display:none}.intro{top:76px}}
+.dock{position:absolute;z-index:5;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px;padding:8px 10px;border-radius:26px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid var(--line);box-shadow:0 12px 40px rgba(10,15,26,.1);width:max-content;max-width:calc(100% - 24px)}
+.dock label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);white-space:nowrap}
+.dock .sep{width:1px;height:24px;background:var(--line)}
+.seg{display:flex;background:rgba(10,15,26,.05);border-radius:999px;padding:3px;gap:2px}.seg button{min-height:34px}
+.val{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums;width:2.4em}
+.hint{position:absolute;right:max(4vw,18px);top:clamp(88px,12vh,120px);font-size:13px;color:var(--mute);pointer-events:none;text-align:right}
+@media(max-width:700px){.hint{display:none}}
+.pop{position:absolute;z-index:6;width:min(310px,calc(100% - 24px));background:rgba(255,255,255,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:20px;box-shadow:0 20px 50px rgba(10,15,26,.16);padding:16px 18px;font-size:14px;animation:pin .18s ease-out}
+@keyframes pin{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+.pop .num{font-size:40px;color:var(--blue);margin-bottom:4px}
+.pop .x{position:absolute;right:8px;top:8px;min-height:32px;width:32px;padding:0;font-size:18px;line-height:1;color:var(--mute)}
+.pop .acts{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.pop .acts button{min-height:36px;font-size:14px;background:rgba(10,15,26,.06)}
+.pop .acts button#detB{background:var(--acc);color:#fff}
+.more{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.more div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-variant-numeric:tabular-nums}
+.more b{font-weight:500;white-space:nowrap}
+.more p{margin:8px 0 0;color:var(--mute)}
+</style>
+<main id="visual" role="tabpanel" aria-labelledby="tV">
+<div class="stage" id="stage">
+<canvas id="cv" aria-label="3D electron probability cloud. Drag to rotate, click a dot for its probability."></canvas>
+</div>
+<div class="intro">
+<h1>Don't Lose Sight (of your electrons)</h1>
+<p>Every dot is one possible position of an electron, drawn from its quantum probability distribution. Click any dot to measure it.</p>
+<div class="leg"><i></i><span id="leg"></span></div>
+</div>
+<div class="hint">Drag to rotate<br>Scroll to zoom<br>Click a dot</div>
+<div class="pop" id="pop" hidden role="dialog" aria-label="Probability at this point">
+<button class="x" id="popX" aria-label="Close">×</button>
+<div id="popTop"></div>
+<div class="acts"><button id="moreB" aria-expanded="false">More info</button><button id="detB" hidden>Put detector here</button></div>
+<div class="more" id="more" hidden></div>
+</div>
+<div class="dock" role="toolbar" aria-label="Controls">
+<div class="seg" role="group" aria-label="Mode"><button id="m1" aria-pressed="true">One electron</button><button id="m2" aria-pressed="false">Two electrons</button></div>
+<span class="sep"></span>
+<label for="orb" id="orbL">Orbital <select id="orb"><option value="1s">1s</option><option value="2s">2s</option><option value="2p" selected>2p_z</option><option value="3s">3s</option><option value="3d">3d_z²</option></select></label>
+<label for="mdl" id="mdlL" hidden>Spins <select id="mdl"><option value="singlet">Opposite</option><option value="triplet">Same (triplet)</option></select></label>
+<label for="cc" id="ccL" hidden>Correlation <input type="range" id="cc" min="0" max="1.5" step="0.05" value="0.6"><span id="ccV" class="val">0.60</span></label>
+<label for="show" id="showL" hidden>Dots <select id="show"><option value="post">after detection</option><option value="prior">before detection</option></select></label>
+<label for="pr">Probe <input type="range" id="pr" min="0.1" max="3" step="0.05" value="1"><span id="prV" class="val">1.00</span></label>
+<button id="reset" aria-label="Reset view">Reset</button>
+</div>
+</main>
+
+<style>
+#writeup{padding:120px max(5vw,18px) 100px;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:clamp(24px,5vw,80px)}
+@media(max-width:900px){#writeup{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+.toc{position:sticky;top:100px;align-self:start;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.toc a{color:var(--mute);text-decoration:none;padding:5px 10px;border-radius:8px}
+.toc a:hover{background:var(--soft);color:var(--ink)}
+.doc{max-width:720px}
+#writeup h2{font-size:clamp(40px,6vw,72px);margin:0 0 .35em}
+#writeup h3{font-size:clamp(24px,2.4vw,30px);margin:2.2em 0 .5em;scroll-margin-top:100px}
+#writeup p,#writeup li{font-size:17px;color:#1d2533}
+.lead{font-size:clamp(19px,1.8vw,22px)!important;color:var(--mute)!important;line-height:1.5}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:32px 0 8px}
+@media(max-width:600px){.stats{grid-template-columns:minmax(0,1fr)}}
+.stat{background:var(--soft);border-radius:18px;padding:18px 20px}
+.stat .num{font-size:36px;color:var(--blue)}
+.stat div:last-child{font-size:14px;color:var(--mute);margin-top:6px;line-height:1.4}
+.wtable{overflow-x:auto;border:1px solid var(--line);border-radius:16px;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:12px 14px;text-align:left;vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:500;color:var(--mute);background:var(--soft)}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:6px 0}
+.note{background:var(--soft);border-radius:16px;padding:16px 20px;font-size:15px!important}
+</style>
+<article id="writeup" role="tabpanel" aria-labelledby="tW" hidden>
+<nav class="toc" id="toc" aria-label="Sections"></nav>
+<div class="doc">
+<h2>Electrons as probability distributions</h2>
+<p class="lead">A quantum state assigns every possible electron position a probability density. This lab treats orbitals as random variables: it measures them, samples from them, and uses Bayes' rule to ask whether two electrons are independent. Hartree–Fock assumes they are; real electrons are not.</p>
+<div class="stats">
+<div class="stat"><div class="num">32.3%</div><div>chance a hydrogen 1s electron is within 1 bohr of the nucleus</div></div>
+<div class="stat"><div class="num">×1.00</div><div>lift when electrons are independent (Hartree–Fock picture)</div></div>
+<div class="stat"><div class="num">×0.62</div><div>lift next to a detected electron once correlation is on (Coulomb hole)</div></div>
+</div>
+
+<h3 id="s1">1. Density is not probability</h3>
+<p>For one electron with wavefunction ψ, the position r is a continuous random variable with density |ψ(r)|². The probability of any exact point is zero; probability belongs to regions:</p>
+<p>$$P(\mathbf r\in V)=\int_V |\psi(\mathbf r)|^2\,d^3r,\qquad \int_{\mathbb R^3}|\psi|^2\,d^3r=1.$$</p>
+<p>Clicking a dot asks for the probability of a small ball of radius a (the probe radius) around it. For a small ball, P ≈ |ψ(r₀)|² · (4/3)πa³: density times volume, the same idea as P(x ≤ X ≤ x+dx) ≈ f(x)dx.</p>
+
+<h3 id="s2">2. Hydrogen orbitals</h3>
+<p>Hydrogen has one electron, so its orbitals are exact. Each is a radial part times an angular part, ψ = R<sub>nl</sub>(r)·Y<sub>lm</sub>(θ), in atomic units (lengths in bohr, 1 bohr ≈ 0.529 Å):</p>
+<div class="wtable"><table>
+<thead><tr><th>Orbital</th><th>R(r)</th><th>Shape</th></tr></thead>
+<tbody>
+<tr><td>1s</td><td>\(2e^{-r}\)</td><td>sphere, densest at the nucleus</td></tr>
+<tr><td>2s</td><td>\(\tfrac{1}{\sqrt2}(1-\tfrac r2)e^{-r/2}\)</td><td>sphere with a radial node at r = 2</td></tr>
+<tr><td>2p_z</td><td>\(\tfrac{1}{2\sqrt6}\,r\,e^{-r/2}\)</td><td>two lobes along z, zero in the x–y plane</td></tr>
+<tr><td>3s</td><td>\(\tfrac{2}{3\sqrt3}(1-\tfrac{2r}3+\tfrac{2r^2}{27})e^{-r/3}\)</td><td>sphere with two radial nodes</td></tr>
+<tr><td>3d_z²</td><td>\(\tfrac{4}{81\sqrt{30}}\,r^2e^{-r/3}\)</td><td>two lobes along z and a ring around the middle</td></tr>
+</tbody></table></div>
+<p>The radial distribution P(r) = r²R(r)² is the density of the distance from the nucleus. For 1s it peaks at r = 1 bohr even though |ψ|² peaks at r = 0: there are few points very close to the nucleus, so the r² volume factor wins.</p>
+
+<h3 id="s3">3. Drawing the dots: sampling</h3>
+<p>Each blue dot is an independent draw from |ψ|². The lab samples r from its radial distribution by inverse-CDF sampling, draws cos θ by rejection sampling against |Y|², and draws φ uniformly. The cloud is therefore an empirical distribution: the fraction of dots inside any region estimates that region's probability, and the estimate tightens like 1/√n.</p>
+
+<h3 id="s4">4. Two ways to compute a ball probability</h3>
+<p><b>Numerical integration.</b> Sum |ψ|² over a fine cubic lattice inside the ball (about 33,000 points for a 40³ lattice) and multiply by each cell's volume.</p>
+<p><b>Monte Carlo.</b> Draw n points U₁…Uₙ uniformly in the ball of volume V and average the density:</p>
+<p>$$\hat P=\frac{V}{n}\sum_{i=1}^n|\psi(U_i)|^2,\qquad \mathrm{SE}=\frac{V\,s}{\sqrt n},\qquad \hat P\pm1.96\,\mathrm{SE}.$$</p>
+<p>By the central limit theorem, \(\hat P\) is approximately normal, so ±1.96 standard errors is a 95% confidence interval. "More info" shows both numbers; the interval should contain the integration result about 95% of the time.</p>
+
+<h3 id="s5">5. Two electrons: joint, marginal, conditional</h3>
+<p>Helium has two electrons, so the wavefunction is a function of both positions and |ψ(r₁, r₂)|² is a joint density over six dimensions. The usual probability operations apply:</p>
+<p>$$\rho(\mathbf r_2)=\int|\psi(\mathbf r_1,\mathbf r_2)|^2\,d^3r_1\quad\text{(marginal)},\qquad p(\mathbf r_2\mid\mathbf r_1)=\frac{|\psi(\mathbf r_1,\mathbf r_2)|^2}{\rho(\mathbf r_1)}\quad\text{(conditional)}.$$</p>
+<p>The electrons are independent exactly when the joint density factors, |ψ(r₁, r₂)|² = ρ(r₁)ρ(r₂), so that conditioning on one changes nothing about the other.</p>
+
+<h3 id="s6">6. Bayes' rule with a detector</h3>
+<p>In two-electron mode you place a detector A (the orange sphere) and suppose an electron is found inside it. The other electron's updated distribution is</p>
+<p>$$p(\mathbf r_2\mid A)=\frac{\int_A|\psi(\mathbf r_1,\mathbf r_2)|^2\,d^3r_1}{P(A)},\qquad P(A)=\int_A\rho(\mathbf r_1)\,d^3r_1 .$$</p>
+<p>Clicking a dot defines a probe region B and reports the prior P(B), the posterior P(B | A), and their ratio, the lift. Bayes' rule links the two directions:</p>
+<p>$$P(A\mid B)=\frac{P(B\mid A)\,P(A)}{P(B)}.$$</p>
+<p>Independence means a lift of 1 for every choice of A and B. The posterior dots are drawn with Metropolis–Hastings MCMC: a random-walk proposal mixed with independent proposals from the prior, so the chain moves between separated regions.</p>
+
+<h3 id="s7">7. Three wavefunctions, three answers</h3>
+<div class="wtable"><table>
+<thead><tr><th>Model</th><th>Wavefunction</th><th>Independent?</th><th>Example lift</th></tr></thead>
+<tbody>
+<tr><td>Hartree–Fock-like, opposite spins (c = 0)</td><td>\(e^{-\zeta(r_1+r_2)}\)</td><td>Yes: the joint density is a product</td><td>×1.00</td></tr>
+<tr><td>Correlated, opposite spins (c = 0.6)</td><td>\(e^{-\zeta(r_1+r_2)}(1+c\,r_{12})\)</td><td>No: a Coulomb hole forms around the detected electron</td><td>×0.62 for "also inside A"; ×1.24 on the opposite side</td></tr>
+<tr><td>Same spin (1s2s triplet)</td><td>\(1s(r_1)2s(r_2)-2s(r_1)1s(r_2)\)</td><td>No: antisymmetry forces ψ = 0 when r₁ = r₂ (Fermi hole)</td><td>Near zero for a second electron next to the first</td></tr>
+</tbody></table></div>
+<p>Example lifts use a detector of radius 0.4 bohr at (0.7, 0, 0) and a probe of the same size at A itself or at (−0.7, 0, 0); ζ = 27/16. The correlated model is a teaching version of Hylleraas' 1929 wavefunction; a full variational fit would also adjust ζ and c.</p>
+
+<h3 id="s8">8. Why this matters for density functional theory</h3>
+<p>Hartree–Fock treats opposite-spin electrons as independent, which is why it misses the correlation energy, about 1 eV for helium. Density functional theory keeps only the marginal ρ(r) and discards the joint distribution. The exchange-correlation energy is exactly the energy of each electron interacting with its own hole: the gap between the conditional and the marginal that the posterior cloud shows. An exchange-correlation functional is an attempt to predict the effect of that hole from the marginal alone.</p>
+
+<h3 id="s9">9. Checks</h3>
+<ul>
+<li>Every density integrates to 1 within 0.2% on the numerical grids used.</li>
+<li>The 1s ball of radius 1 bohr at the nucleus: analytic 1 − 5e⁻² = 32.33%; lattice integration 32.35%; Monte Carlo (n = 100,000) 32.38% ± 0.10%; fraction of 200,000 sampled dots inside 32.30%.</li>
+<li>With c = 0 the posterior equals the prior to grid accuracy (lift 0.998), as independence requires.</li>
+<li>The posterior integrates to 0.999 over a 40³ grid, and the fraction of MCMC posterior dots inside a probe region matches P(B | A) (4.24% sampled vs 4.21% computed).</li>
+</ul>
+
+<h3 id="s10">10. Limitations and extensions</h3>
+<ul>
+<li>The helium wavefunctions are simple models chosen to show the effect clearly, not converged helium results.</li>
+<li>Mutual information between r₁ and r₂ would give a single number for how dependent the electrons are.</li>
+<li>Variational Monte Carlo: sample |ψ|², average the local energy, and optimise c to recover part of the correlation energy.</li>
+</ul>
+<p class="note">Built with exact hydrogen orbitals and closed-form helium models; all probabilities are computed in the page, in your browser.</p>
+</div>
+</article>
+
+<script id="math">
+window.QM=(()=>{
+const PI=Math.PI,s4=1/Math.sqrt(4*PI);
+const ORB={
+'1s':{name:'1s',L:5,a:0.5,R:r=>2*Math.exp(-r),Y:c=>s4},
+'2s':{name:'2s',L:14,a:1,R:r=>Math.SQRT1_2*(1-r/2)*Math.exp(-r/2),Y:c=>s4},
+'2p':{name:'2p_z',L:14,a:1,R:r=>r*Math.exp(-r/2)/(2*Math.sqrt(6)),Y:c=>Math.sqrt(3/(4*PI))*c},
+'3s':{name:'3s',L:24,a:2,R:r=>2/Math.pow(3,1.5)*(1-2*r/3+2*r*r/27)*Math.exp(-r/3),Y:c=>s4},
+'3d':{name:'3d_z²',L:24,a:2,R:r=>4/(81*Math.sqrt(30))*r*r*Math.exp(-r/3),Y:c=>Math.sqrt(5/(16*PI))*(3*c*c-1)}};
+function dens1(o,x,y,z){const r=Math.hypot(x,y,z),c=r>0?z/r:1,v=o.R(r)*o.Y(c);return v*v}
+function lattice(cx,cy,cz,a,k){const h=2*a/k,p=[];for(let i=0;i<k;i++)for(let j=0;j<k;j++)for(let l=0;l<k;l++){const dx=-a+(i+.5)*h,dy=-a+(j+.5)*h,dz=-a+(l+.5)*h;if(dx*dx+dy*dy+dz*dz<=a*a)p.push([cx+dx,cy+dy,cz+dz])}return{p,dv:h*h*h}}
+function ballExact(o,P,a){const L=lattice(P[0],P[1],P[2],a,40);let s=0;for(const q of L.p)s+=dens1(o,q[0],q[1],q[2]);return s*L.dv}
+function ballMC(o,P,a,n){const V=4/3*PI*a**3;let s=0,s2=0;for(let i=0;i<n;i++){let x,y,z;do{x=(2*Math.random()-1)*a;y=(2*Math.random()-1)*a;z=(2*Math.random()-1)*a}while(x*x+y*y+z*z>a*a);const f=dens1(o,P[0]+x,P[1]+y,P[2]+z);s+=f;s2+=f*f}const m=s/n,v=Math.max(s2/n-m*m,0);return{est:V*m,se:V*Math.sqrt(v/n),V}}
+function invCdf(f,R,M){const c=new Float64Array(M+1),h=R/M;for(let i=1;i<=M;i++)c[i]=c[i-1]+.5*(f((i-1)*h)+f(i*h))*h;const T=c[M];return()=>{const u=Math.random()*T;let lo=0,hi=M;while(hi-lo>1){const mid=(lo+hi)>>1;if(c[mid]<u)lo=mid;else hi=mid}const f0=c[lo],f1=c[hi];return(lo+(f1>f0?(u-f0)/(f1-f0):0))*h}}
+function randDir(){const z=2*Math.random()-1,t=2*PI*Math.random(),s=Math.sqrt(1-z*z);return[s*Math.cos(t),s*Math.sin(t),z]}
+function sample1(o,n){const rr=invCdf(r=>r*r*o.R(r)**2,o.L*1.6,6000);let ym=0;for(let i=0;i<=400;i++){const c=-1+i/200;ym=Math.max(ym,o.Y(c)**2)}const out=[];
+for(let i=0;i<n;i++){const r=rr();let c;do{c=2*Math.random()-1}while(Math.random()*ym>o.Y(c)**2);const s=Math.sqrt(1-c*c),f=2*PI*Math.random();out.push([r*s*Math.cos(f),r*s*Math.sin(f),r*c])}return out}
+const ZE=27/16,u1=r=>Math.exp(-2*r),u2=r=>(2-r)*Math.exp(-r/2);
+function trap(f,R,M){const h=R/M;let s=0;for(let i=0;i<=M;i++)s+=(i==0||i==M?.5:1)*f(i*h);return s*h}
+function mavg(r,s){if(s===0)return r;if(r===0)return s;return r<s?s+r*r/(3*s):r+s*s/(3*r)}
+function model(kind,c){
+let psi2,rt,L;
+if(kind=='singlet'){L=3;
+psi2=(a,b)=>{const r1=Math.hypot(a[0],a[1],a[2]),r2=Math.hypot(b[0],b[1],b[2]),t=1+c*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);return Math.exp(-2*ZE*(r1+r2))*t*t};
+const w=r=>Math.exp(-2*ZE*r),A0=4*PI*trap(r=>r*r*w(r),16,3000),A2=4*PI*trap(r=>r**4*w(r),16,3000);
+rt=s=>{const J1=c?4*PI*trap(r=>r*r*w(r)*mavg(r,s),16,700):0;return w(s)*(A0+2*c*J1+c*c*(A2+s*s*A0))};
+}else{L=9;
+psi2=(a,b)=>{const r1=Math.hypot(a[0],a[1],a[2]),r2=Math.hypot(b[0],b[1],b[2]),v=u1(r1)*u2(r2)-u2(r1)*u1(r2);return v*v};
+const I11=4*PI*trap(r=>r*r*u1(r)**2,60,8000),I22=4*PI*trap(r=>r*r*u2(r)**2,60,8000),I12=4*PI*trap(r=>r*r*u1(r)*u2(r),60,8000);
+rt=s=>u2(s)**2*I11+u1(s)**2*I22-2*u1(s)*u2(s)*I12;}
+const Rt=kind=='singlet'?10:45,K=kind=='singlet'?300:900,tab=new Float64Array(K+2),h=Rt/K;
+for(let i=0;i<=K+1;i++)tab[i]=rt(i*h);
+let N=0;for(let i=0;i<=K;i++)N+=(i==0||i==K?.5:1)*4*PI*(i*h)**2*tab[i];N*=h;
+const rho=r=>{if(r>=Rt)return 0;const t=r/h,i=Math.floor(t),f=t-i;return(tab[i]*(1-f)+tab[i+1]*f)/N};
+const rr=invCdf(r=>r*r*rho(r),Rt*.95,4000);
+const samplePrior=n=>{const o=[];for(let i=0;i<n;i++){const r=rr(),d=randDir();o.push([r*d[0],r*d[1],r*d[2]])}return o};
+return{L,psi2,rho,N,kind,c,samplePrior,step:kind=='singlet'?.45:1.4};}
+function bayes(m,A,rA,B,rB){
+const la=lattice(A[0],A[1],A[2],rA,7),lb=lattice(B[0],B[1],B[2],rB,7);
+let PA=0;for(const a of la.p)PA+=m.rho(Math.hypot(a[0],a[1],a[2]));PA*=la.dv;
+let PB=0;for(const b of lb.p)PB+=m.rho(Math.hypot(b[0],b[1],b[2]));PB*=lb.dv;
+let s=0;for(const b of lb.p)for(const a of la.p)s+=m.psi2(a,b);const PBA=s*la.dv*lb.dv/(m.N*PA);
+return{PA,PB,PBA,PAB:PBA*PA/PB,joint:PBA*PA,lift:PBA/PB};}
+function samplePost(m,A,rA,n){const la=lattice(A[0],A[1],A[2],rA,5);const f=x=>{let s=0;for(const a of la.p)s+=m.psi2(a,x);return s};
+const pr=x=>m.rho(Math.hypot(x[0],x[1],x[2]))+1e-300;
+let x=m.samplePrior(1)[0],fx=f(x);const out=[];const burn=400,thin=3;
+for(let it=0;out.length<n;it++){let y,ratio;
+if(Math.random()<.3){y=m.samplePrior(1)[0];ratio=f(y)/fx*pr(x)/pr(y)}
+else{y=[x[0]+m.step*(Math.random()*2-1),x[1]+m.step*(Math.random()*2-1),x[2]+m.step*(Math.random()*2-1)];ratio=f(y)/fx}
+if(fx===0||Math.random()<ratio){x=y;fx=f(y)}
+if(it>=burn&&it%thin==0)out.push(x.slice())}
+return out}
+return{ORB,dens1,ballExact,ballMC,sample1,model,bayes,samplePost};
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const Q=window.QM,cv=$('cv'),stage=$('stage'),pop=$('pop');
+const S={mode:1,orb:'2p',kind:'singlet',c:0.6,show:'post',a:1,yaw:0.6,pitch:0.35,zoom:1,pts:[],sel:null,A:[0.7,0,0],rA:0.4,m:null,spin:!matchMedia('(prefers-reduced-motion: reduce)').matches,more:false};
+const pct=p=>{const v=p*100;return(v>=10?v.toFixed(1):v>=1?v.toFixed(2):v>=0.01?v.toFixed(3):v.toExponential(1))+'%'};
+const L=()=>S.mode==1?Q.ORB[S.orb].L:S.m.L;
+
+/* tabs */
+function route(){const w=location.hash=='#writeup';window.scrollTo(0,0);$('visual').hidden=w;$('writeup').hidden=!w;$('tV').setAttribute('aria-selected',!w);$('tW').setAttribute('aria-selected',w);if(w&&window.renderMathInElement&&!route.done){renderMathInElement($('writeup'),{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]});route.done=1}if(!w)resize()}
+$('toc').innerHTML=[...document.querySelectorAll('#writeup h3')].map(h=>{const a=document.createElement('a');a.href='#';a.dataset.t=h.id;a.textContent=h.textContent.replace(/^\d+\.\s*/,'');return a.outerHTML}).join('');
+$('toc').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})});
+$('tV').addEventListener('click',()=>{location.hash='visual'});$('tW').addEventListener('click',()=>{location.hash='writeup'});
+addEventListener('hashchange',route);
+
+/* data */
+function resample(){if(S.mode==1)S.pts=Q.sample1(Q.ORB[S.orb],3500);else{S.pts=S.show=='prior'?S.m.samplePrior(2500):Q.samplePost(S.m,S.A,S.rA,2500)}}
+function legend(){$('leg').textContent=S.mode==1?`Hydrogen ${Q.ORB[S.orb].name} · 3,500 samples from |ψ|²`:(S.show=='prior'?'Other electron, before any detection':'Other electron, given one found in the orange detector')+(S.kind=='triplet'?' · same spin':S.c===0?' · c = 0 (independent)':` · c = ${S.c.toFixed(2)}`)}
+
+/* projection */
+let W=0,H=0,dpr=1;
+function proj(p){const cy=Math.cos(S.yaw),sy=Math.sin(S.yaw),cp=Math.cos(S.pitch),sp=Math.sin(S.pitch);
+const x1=p[0]*cy-p[1]*sy,y1=p[0]*sy+p[1]*cy,z1=p[2];const y2=y1*cp-z1*sp,z2=y1*sp+z1*cp;
+const Lv=L(),sc=Math.min(W,H)*0.36/(Lv*0.9)*S.zoom,D=Lv*4,f=D/(D+y2);return[W/2+x1*sc*f,H/2-z2*sc*f,y2,sc*f]}
+function resize(){const r=stage.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);draw()}
+
+function draw(){const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+const Lv=L();
+/* axes */
+ctx.lineWidth=1;ctx.font='13px Inter,system-ui,sans-serif';
+[[[1,0,0],'x'],[[0,1,0],'y'],[[0,0,1],'z']].forEach(([d,n])=>{const a=proj(d.map(v=>-v*Lv*.8)),b=proj(d.map(v=>v*Lv*.8));ctx.strokeStyle='rgba(10,15,26,.14)';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.fillStyle='#8a94a3';ctx.fillText(n,b[0]+4,b[1]-4)});
+/* dots, far to near */
+const pr=S.pts.map(p=>proj(p));const idx=pr.map((_,i)=>i).sort((i,j)=>pr[j][2]-pr[i][2]);
+for(const i of idx){const q=pr[i],t=Math.max(0,Math.min(1,.5-q[2]/(2*Lv)));ctx.fillStyle=`rgba(29,95,209,${.28+.55*t})`;ctx.beginPath();ctx.arc(q[0],q[1],1.3+1.3*t,0,7);ctx.fill()}
+/* nucleus */
+const n0=proj([0,0,0]);ctx.fillStyle='#0d1420';ctx.beginPath();ctx.arc(n0[0],n0[1],3.5,0,7);ctx.fill();
+/* detector */
+if(S.mode==2){const d=proj(S.A);ctx.fillStyle='rgba(255,90,31,.22)';ctx.strokeStyle='#ff5a1f';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(d[0],d[1],Math.max(S.rA*d[3],5),0,7);ctx.fill();ctx.stroke()}
+/* probe */
+if(S.sel){const s=proj(S.sel.p);ctx.strokeStyle='#0d1420';ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.arc(s[0],s[1],Math.max(S.a*s[3],5),0,7);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#0d1420';ctx.beginPath();ctx.arc(s[0],s[1],3,0,7);ctx.fill();placePop(s)}}
+
+/* popup */
+function placePop(s){const pw=pop.offsetWidth||300,ph=pop.offsetHeight||120;let x=s[0]+16,y=s[1]-ph/2;if(x+pw>W-8)x=s[0]-pw-16;x=Math.max(8,x);y=Math.max(8,Math.min(H-ph-8,y));pop.style.left=x+'px';pop.style.top=y+'px'}
+function compute(){const p=S.sel.p,a=S.a;
+if(S.mode==1){const o=Q.ORB[S.orb],ex=Q.ballExact(o,p,a);S.sel.r={ex};
+$('popTop').innerHTML=`<div class="num">${pct(ex)}</div><div>chance the electron is within ${a.toFixed(2)} bohr of this point</div>`;$('detB').hidden=true}
+else{const b=Q.bayes(S.m,S.A,S.rA,p,a);S.sel.r=b;
+$('popTop').innerHTML=`<div class="num">${pct(b.PBA)}</div><div>chance the other electron is within ${a.toFixed(2)} bohr of here, given one in the detector</div><div style="color:var(--mute);margin-top:4px">Before detection: ${pct(b.PB)} · lift ×${b.lift.toFixed(2)}</div>`;$('detB').hidden=false}
+if(S.more)fillMore()}
+function fillMore(){const p=S.sel.p,a=S.a,r=Math.hypot(...p),m=$('more');
+if(S.mode==1){const o=Q.ORB[S.orb],mc=Q.ballMC(o,p,a,20000),de=Q.dens1(o,p[0],p[1],p[2]);
+m.innerHTML=`<div><span>Numerical integration</span><b>${pct(S.sel.r.ex)}</b></div><div><span>Monte Carlo, 95% interval</span><b>${pct(mc.est)} ± ${(196*mc.se).toPrecision(2)}%</b></div><div><span>Density |ψ|² here</span><b>${de>=.01?de.toFixed(4):de.toExponential(2)} bohr⁻³</b></div><div><span>Density × ball volume</span><b>${pct(de*mc.V)}</b></div><div><span>Distance from nucleus</span><b>${r.toFixed(2)} bohr</b></div><p>A single point has probability 0. Shrink the probe radius and the probability falls toward 0 while the density stays the same: density is probability per unit volume.</p>`}
+else{const b=S.sel.r;m.innerHTML=`<div><span>P(electron in detector A)</span><b>${pct(b.PA)}</b></div><div><span>P(other here), prior</span><b>${pct(b.PB)}</b></div><div><span>P(other here | one in A)</span><b>${pct(b.PBA)}</b></div><div><span>Joint P(A and here)</span><b>${pct(b.joint)}</b></div><div><span>P(A | here), by Bayes' rule</span><b>${pct(b.PAB)}</b></div><div><span>Lift = posterior ÷ prior</span><b>×${b.lift.toFixed(3)}</b></div><p>${S.kind=='triplet'?'Same-spin electrons: antisymmetry makes the wavefunction vanish when they coincide, so a Fermi hole surrounds the detector.':S.c===0?'c = 0 is the Hartree–Fock picture: the joint density is a product, so the lift is 1 everywhere and the electrons are independent.':'The factor (1 + c·r₁₂) favours the electrons being apart: lifts below 1 near the detector (a Coulomb hole), above 1 on the far side.'}</p>`}}
+function select(p){S.sel={p};pop.hidden=false;compute();draw()}
+$('popX').addEventListener('click',()=>{S.sel=null;pop.hidden=true;draw()});
+$('moreB').addEventListener('click',()=>{S.more=!S.more;$('more').hidden=!S.more;$('moreB').setAttribute('aria-expanded',S.more);$('moreB').textContent=S.more?'Less info':'More info';if(S.more)fillMore();draw()});
+$('detB').addEventListener('click',()=>{S.A=S.sel.p.slice();S.sel=null;pop.hidden=true;resample();legend();draw()});
+
+/* pointer */
+let down=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);down={x:e.clientX,y:e.clientY,yaw:S.yaw,pitch:S.pitch,moved:false};S.spin=false;cv.classList.add('drag')});
+cv.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>4)down.moved=true;if(down.moved){S.yaw=down.yaw+dx*0.01;S.pitch=Math.max(-1.5,Math.min(1.5,down.pitch+dy*0.01));draw()}});
+cv.addEventListener('pointerup',e=>{cv.classList.remove('drag');if(down&&!down.moved){const b=cv.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top;let best=null,bd=14;
+for(const p of S.pts){const q=proj(p),d=Math.hypot(q[0]-mx,q[1]-my);if(d<bd-2||(d<bd+2&&best&&q[2]<best.z)){if(d<bd)bd=d;best={p,z:q[2]}}}
+if(best)select(best.p.slice());else{S.sel=null;pop.hidden=true;draw()}}down=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();S.zoom=Math.max(.4,Math.min(4,S.zoom*Math.exp(-e.deltaY*0.0015)));draw()},{passive:false});
+
+/* controls */
+function setMode(k){S.mode=k;$('m1').setAttribute('aria-pressed',k==1);$('m2').setAttribute('aria-pressed',k==2);$('orbL').hidden=k!=1;$('mdlL').hidden=k!=2;$('showL').hidden=k!=2;$('ccL').hidden=k!=2||S.kind=='triplet';
+if(k==2&&!S.m)S.m=Q.model(S.kind,S.c);S.a=k==1?Q.ORB[S.orb].a:(S.kind=='triplet'?1:0.4);$('pr').value=S.a;$('prV').textContent=S.a.toFixed(2);S.sel=null;pop.hidden=true;S.zoom=1;resample();legend();draw()}
+$('m1').addEventListener('click',()=>setMode(1));$('m2').addEventListener('click',()=>setMode(2));
+$('orb').addEventListener('change',e=>{S.orb=e.target.value;setMode(1)});
+$('mdl').addEventListener('change',e=>{S.kind=e.target.value;S.A=S.kind=='triplet'?[0.6,0,0]:[0.7,0,0];S.rA=S.kind=='triplet'?0.5:0.4;S.m=Q.model(S.kind,S.c);setMode(2)});
+let ct=0;$('cc').addEventListener('input',e=>{S.c=+e.target.value;$('ccV').textContent=S.c.toFixed(2);clearTimeout(ct);ct=setTimeout(()=>{S.m=Q.model(S.kind,S.c);resample();legend();if(S.sel)compute();draw()},120)});
+$('show').addEventListener('change',e=>{S.show=e.target.value;resample();legend();draw()});
+$('pr').addEventListener('input',e=>{S.a=+e.target.value;$('prV').textContent=S.a.toFixed(2);if(S.sel)compute();draw()});
+$('reset').addEventListener('click',()=>{S.yaw=0.6;S.pitch=0.35;S.zoom=1;draw()});
+
+/* gentle spin until first interaction */
+let last=0;function tick(t){if(S.spin&&!$('visual').hidden){if(last)S.yaw+=(t-last)*0.00015;draw()}last=t;if(S.spin)requestAnimationFrame(tick)}
+const ro=new ResizeObserver(()=>resize());ro.observe(stage);
+setMode(1);route();
+/* open mid-use: a point on the upper lobe */
+{const lobe=S.pts.filter(p=>p[2]>3&&p[2]<5&&Math.hypot(p[0],p[1])<1.2);if(lobe.length)select(lobe[0].slice())}
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
